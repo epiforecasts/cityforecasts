@@ -103,11 +103,13 @@ fit_ar_mod <- function(model_data,
     trend_formula = trend_formula,
     knots = list(week = c(1, 52)),
     # Adjust the priors (mvgam 2.0 names: sigma_trend and ar1_trend were
-    # sigma and ar1 in 1.x)
+    # sigma and ar1 in 1.x). AR() fixes the AR(1) bounds at (-1, 1), so
+    # the 1.x lower bound of 0 can't be set; this prior puts ~2% of its
+    # mass below 0
     prior = c(
       level_priors,
       prior(exponential(1), class = sigma_trend),
-      prior(normal(0.5, 0.25), class = ar1_trend, lb = 0, ub = 1)
+      prior(normal(0.5, 0.25), class = ar1_trend)
     ),
     data = model_data_fit,
     newdata = forecast_data_fit,
