@@ -19,14 +19,14 @@ fit_ar_mod <- function(model_data,
     select(time, target_end_date, observation, series, location, year, season, week)
 
   # mvgam >= 2.0: the AR(1) process is part of the trend formula, and
-  # lv_axis() indexes the latent series (was `trend` in 1.x). The overall
-  # level is the observation-model intercept (formula below), as the
-  # trend has no intercept in 2.0
+  # lv_axis() indexes the latent series (was `trend` in 1.x). The level
+  # sits in the trend, as in 1.x; 2.0 only gives the trend an intercept
+  # (Intercept_trend) when the formula has an explicit `1 +`
   if (length(unique(model_data_fit$series)) > 1) {
     trend_formula <-
       # Hierarchical intercepts capture variation in average count:
-      # zero-mean location deviations around the observation intercept
-      ~ s(lv_axis(), bs = "re") +
+      # location deviations around the trend intercept
+      ~ 1 + s(lv_axis(), bs = "re") +
         # Hierarchical effects of year(shared smooth)
         # s(year, k = 3) +
         # # Borough level deviations
@@ -35,11 +35,11 @@ fit_ar_mod <- function(model_data,
         # Hierarchical effects of seasonality (not time varying for now)
         s(week, k = 12, bs = "cc") +
         # Location level deviations
-        s(week, k = 12, bs = "cc", by = lv_axis()) - 1 +
+        s(week, k = 12, bs = "cc", by = lv_axis()) +
         AR(p = 1)
   } else {
     # Single location: no hierarchical structure needed
-    trend_formula <- ~ s(week, k = 12, bs = "cc") - 1 + AR(p = 1)
+    trend_formula <- ~ 1 + s(week, k = 12, bs = "cc") + AR(p = 1)
   }
 
 
@@ -77,10 +77,10 @@ fit_ar_mod <- function(model_data,
     obs_family <- negbinomial()
   }
 
-  # The level is the observation intercept. With several locations, their
-  # deviations come from s(lv_axis(), bs = "re"), whose SD prior
-  # (sds_trend) was sigma_raw_trend in mvgam 1.x
-  level_priors <- prior_string(level_prior, class = "Intercept")
+  # The level is the trend intercept (mu_raw_trend in 1.x). With several
+  # locations, their deviations come from s(lv_axis(), bs = "re"), whose
+  # SD prior (sds_trend) was sigma_raw_trend in mvgam 1.x
+  level_priors <- prior_string(level_prior, class = "Intercept_trend")
   if (length(unique(model_data_fit$series)) > 1) {
     level_priors <- c(
       level_priors,
@@ -95,9 +95,8 @@ fit_ar_mod <- function(model_data,
   # the latent trend can track changes at low proportions (beta treats them as
   # noise)
   ar_mod <- mvgam(
-    # Observation formula: just the overall level; everything else is in
-    # the process model
-    formula = observation ~ 1,
+    # Observation formula, empty to only consider the observation process
+    formula = observation ~ -1,
 
     # Process model formula that includes regional deviations and the AR(1)
     trend_formula = trend_formula,
@@ -114,7 +113,11 @@ fit_ar_mod <- function(model_data,
     data = model_data_fit,
     newdata = forecast_data_fit,
     backend = "cmdstanr",
-    family = obs_family
+    family = obs_family,
+    # 500 warmup + 500 sampling iterations per chain (2000 draws), as the
+    # mvgam 1.x defaults; 2.0 defaults to 1000 + 1000
+    iter = 1000,
+    warmup = 500
   )
 
   summary <- summary(ar_mod)
