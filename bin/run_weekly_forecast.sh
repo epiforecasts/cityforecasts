@@ -30,6 +30,20 @@ cd "$REPO_DIR" || exit 1
 # The renv library is not populated; use the system R library
 export RENV_ACTIVATE_PROJECT=FALSE
 
+# Run R 4.5 with mvgam 1.1.594, which the forecasts are generated with
+# (mvgam 2.0 removed nb(), used for count targets). On macOS use the CRAN R
+# 4.5 install directly, so a newer R earlier on the PATH (e.g. Homebrew) isn't
+# picked up; elsewhere (GitHub Actions) use the Rscript on the PATH, which the
+# workflow sets up as R 4.5. Set RSCRIPT to use a different Rscript
+R45_RSCRIPT="/Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/bin/Rscript"
+if [[ -z "${RSCRIPT:-}" ]]; then
+  if [[ -x "$R45_RSCRIPT" ]]; then
+    RSCRIPT="$R45_RSCRIPT"
+  else
+    RSCRIPT="Rscript"
+  fi
+fi
+
 # Add days to a YYYY-MM-DD date with either GNU (Linux) or BSD (macOS) date
 date_add() {
   if date --version >/dev/null 2>&1; then
@@ -77,6 +91,12 @@ fail() {
 
 echo "$(date): starting run for forecast date $FORECAST_DATE (hub ref $HUB_REF)"
 
+# Log the R and mvgam versions, and stop if mvgam is 2.0 or later
+"$RSCRIPT" -e 'v <- packageVersion("mvgam")
+  cat(R.version.string, "with mvgam", format(v), "\n")
+  if (v >= "2.0.0") stop("mvgam >= 2.0 is not supported (nb() was removed)")' \
+  || fail "R/mvgam version check failed using $RSCRIPT"
+
 # Don't overwrite a forecast that has already been generated (e.g. by a
 # manual run earlier in the day) unless FORCE=1: skip if the parquet exists in
 # the working tree (i.e. locally, or on main when run on GitHub Actions) or on
@@ -98,7 +118,7 @@ fi
 # Wait for the hub data to be updated for this forecast date
 waited=0
 while true; do
-  Rscript bin/check_data_ready.R
+  "$RSCRIPT" bin/check_data_ready.R
   check_status=$?
   case $check_status in
     0) break ;;
@@ -116,18 +136,18 @@ while true; do
 done
 
 # Fit models and generate forecasts
-Rscript -e 'targets::tar_make()' \
+"$RSCRIPT" -e 'targets::tar_make()' \
   || fail "targets::tar_make() errored"
 
 # error = "null" lets individual targets fail without stopping the pipeline,
 # so report any errored targets
-errored=$(Rscript -e 'cat(targets::tar_errored(), sep = " ")')
+errored=$("$RSCRIPT" -e 'cat(targets::tar_errored(), sep = " ")')
 [[ -f "$output_file" ]] || fail "no forecast file at $output_file"
 
 # Render plots of the forecasts for review as a single self-contained HTML
 # file (standard resolution figures keep it to ~5 MB)
 report="${output_dir}/report.html"
-Rscript -e "rmarkdown::render('weekly_forecasts.Rmd',
+"$RSCRIPT" -e "rmarkdown::render('weekly_forecasts.Rmd',
   output_format = rmarkdown::html_document(fig_retina = 1),
   output_file = 'report.html', output_dir = '${output_dir}')" \
   || fail "rendering weekly_forecasts.Rmd errored"

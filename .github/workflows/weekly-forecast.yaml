@@ -57,8 +57,11 @@ jobs:
 
       - uses: r-lib/actions/setup-pandoc@v2
 
+      # Pin R and mvgam to the versions the forecasts are generated with
+      # locally (mvgam 2.0 removed nb(), used for count targets)
       - uses: r-lib/actions/setup-r@v2
         with:
+          r-version: "4.5.2"
           use-public-rspm: true
 
       - uses: r-lib/actions/setup-r-dependencies@v2
@@ -75,7 +78,7 @@ jobs:
             any::here
             any::knitr
             any::lubridate
-            any::mvgam
+            mvgam@1.1.594
             any::purrr
             any::RcppTOML
             any::readr
