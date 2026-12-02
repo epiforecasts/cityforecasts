@@ -21,6 +21,9 @@
 #                  (default: none)
 #   PAGES_URL      GitHub Pages URL the report is published under
 #                  (default: https://epiforecasts.io/cityforecasts)
+#   RSCRIPT        Rscript to run the pipeline with (default: Homebrew's
+#                  /opt/homebrew/bin/Rscript if installed, else Rscript on
+#                  the PATH). The pipeline needs mvgam >= 2.0
 
 set -uo pipefail
 
@@ -29,6 +32,17 @@ cd "$REPO_DIR" || exit 1
 
 # The renv library is not populated; use the system R library
 export RENV_ACTIVATE_PROJECT=FALSE
+
+# Use Homebrew R (which has mvgam 2.0) rather than whichever Rscript comes
+# first on the PATH, which may be an older R without the right packages
+if [[ -z "${RSCRIPT:-}" ]]; then
+  if [[ -x /opt/homebrew/bin/Rscript ]]; then
+    RSCRIPT=/opt/homebrew/bin/Rscript
+  else
+    RSCRIPT=$(command -v Rscript)
+  fi
+fi
+echo "Using $RSCRIPT ($("$RSCRIPT" -e 'cat(R.version.string, "| mvgam", format(packageVersion("mvgam")))' 2>/dev/null))"
 
 # Add days to a YYYY-MM-DD date with either GNU (Linux) or BSD (macOS) date
 date_add() {
@@ -98,7 +112,7 @@ fi
 # Wait for the hub data to be updated for this forecast date
 waited=0
 while true; do
-  Rscript bin/check_data_ready.R
+  "$RSCRIPT" bin/check_data_ready.R
   check_status=$?
   case $check_status in
     0) break ;;
@@ -116,18 +130,18 @@ while true; do
 done
 
 # Fit models and generate forecasts
-Rscript -e 'targets::tar_make()' \
+"$RSCRIPT" -e 'targets::tar_make()' \
   || fail "targets::tar_make() errored"
 
 # error = "null" lets individual targets fail without stopping the pipeline,
 # so report any errored targets
-errored=$(Rscript -e 'cat(targets::tar_errored(), sep = " ")')
+errored=$("$RSCRIPT" -e 'cat(targets::tar_errored(), sep = " ")')
 [[ -f "$output_file" ]] || fail "no forecast file at $output_file"
 
 # Render plots of the forecasts for review as a single self-contained HTML
 # file (standard resolution figures keep it to ~5 MB)
 report="${output_dir}/report.html"
-Rscript -e "rmarkdown::render('weekly_forecasts.Rmd',
+"$RSCRIPT" -e "rmarkdown::render('weekly_forecasts.Rmd',
   output_format = rmarkdown::html_document(fig_retina = 1),
   output_file = 'report.html', output_dir = '${output_dir}')" \
   || fail "rendering weekly_forecasts.Rmd errored"
