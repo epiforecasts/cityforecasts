@@ -18,22 +18,28 @@ fit_ar_mod <- function(model_data,
     mutate(series = as.factor(location)) |>
     select(time, target_end_date, observation, series, location, year, season, week)
 
+  # mvgam >= 2.0: the AR(1) process is part of the trend formula, and
+  # lv_axis() indexes the latent series (was `trend` in 1.x). The overall
+  # level is the observation-model intercept (formula below), as the
+  # trend has no intercept in 2.0
   if (length(unique(model_data_fit$series)) > 1) {
     trend_formula <-
-      # Hierarchical intercepts capture variation in average count
-      ~ s(trend, bs = "re") +
+      # Hierarchical intercepts capture variation in average count:
+      # zero-mean location deviations around the observation intercept
+      ~ s(lv_axis(), bs = "re") +
         # Hierarchical effects of year(shared smooth)
         # s(year, k = 3) +
         # # Borough level deviations
-        # s(year, trend, bs = "sz", k = 3) -1 +
+        # s(year, lv_axis(), bs = "sz", k = 3) -1 +
 
         # Hierarchical effects of seasonality (not time varying for now)
         s(week, k = 12, bs = "cc") +
         # Location level deviations
-        s(week, k = 12, bs = "cc", by = trend) - 1
+        s(week, k = 12, bs = "cc", by = lv_axis()) - 1 +
+        AR(p = 1, centred = TRUE)
   } else {
     # Single location: no hierarchical structure needed
-    trend_formula <- ~ s(week, k = 12, bs = "cc")
+    trend_formula <- ~ s(week, k = 12, bs = "cc") - 1 + AR(p = 1, centred = TRUE)
   }
 
 
@@ -68,42 +74,71 @@ fit_ar_mod <- function(model_data,
       pull(log_median) |>
       mean()
     level_prior <- paste0("normal(", round(log_typical_count, 2), ", 2)")
-    obs_family <- nb()
+    obs_family <- negbinomial()
   }
 
-  # The level parameters depend on whether the model is hierarchical
+  # The level is the observation intercept. With several locations, their
+  # deviations come from s(lv_axis(), bs = "re"), whose SD prior
+  # (sds_trend) was sigma_raw_trend in mvgam 1.x
+  level_priors <- prior_string(level_prior, class = "Intercept")
   if (length(unique(model_data_fit$series)) > 1) {
-    # Hierarchical random intercepts from s(trend, bs = "re")
     level_priors <- c(
-      prior_string(level_prior, class = "mu_raw_trend"),
-      prior(exponential(0.33), class = sigma_raw_trend)
+      level_priors,
+      prior_string("exponential(0.33)",
+        class = "sds_trend",
+        coef = 's(lv_axis(), bs = "re")'
+      )
     )
-  } else {
-    # Single location: level is set by the trend intercept
-    level_priors <- prior_string(level_prior, class = "Intercept_trend")
+  }
+
+  # Observation formula: just the overall level; everything else is in the
+  # process model. mvgam 1.x estimated a separate observation SD (lognormal)
+  # or dispersion (negative binomial) for each series, whereas
+  # `observation ~ 1` in 2.0 shares one across them, so with several
+  # locations give it a fixed effect per series (on the log scale)
+  obs_formula <- bf(observation ~ 1)
+  obs_priors <- NULL
+  if (length(unique(model_data_fit$series)) > 1) {
+    if (identical(obs_family$family, "lognormal")) {
+      obs_formula <- bf(observation ~ 1, sigma ~ 0 + series)
+      # Prior on log(sigma) for each series: median ~0.37, 95% in
+      # ~(0.05, 2.6), close to the inverse gamma mvgam 1.x used for sigma_obs
+      obs_priors <- prior(normal(-1, 1), class = b, dpar = sigma)
+    } else {
+      obs_formula <- bf(observation ~ 1, shape ~ 0 + series)
+      # Prior on log(phi) for each series: median ~55, 95% in ~(1, 2700).
+      # Wide, as mvgam 1.x's estimates for the California regions were close
+      # to Poisson (phi in the hundreds to thousands)
+      obs_priors <- prior(normal(4, 2), class = b, dpar = shape)
+    }
   }
 
   # For pct targets, a lognormal observation model: constant relative noise, so
   # the latent trend can track changes at low proportions (beta treats them as
   # noise)
   ar_mod <- mvgam(
-    # Observation formula, empty to only consider the observation process
-    formula = observation ~ -1,
+    formula = obs_formula,
 
-    # Process model formula that includes regional intercepts
+    # Process model formula that includes regional deviations and the AR(1)
     trend_formula = trend_formula,
     knots = list(week = c(1, 52)),
-    trend_model = "AR1",
-    # Adjust the priors
-    priors = c(
+    # Adjust the priors (mvgam 2.0 names: sigma_trend and ar1_trend were
+    # sigma and ar1 in 1.x). AR() fixes the AR(1) bounds at (-1, 1), so
+    # the 1.x lower bound of 0 can't be set; this prior puts ~2% of its
+    # mass below 0
+    prior = c(
       level_priors,
-      prior(exponential(1), class = sigma),
-      prior(normal(0.5, 0.25), class = ar1, lb = 0, ub = 1)
+      obs_priors,
+      prior(exponential(1), class = sigma_trend),
+      prior(normal(0.5, 0.25), class = ar1_trend)
     ),
     data = model_data_fit,
     newdata = forecast_data_fit,
     backend = "cmdstanr",
-    family = obs_family
+    family = obs_family,
+    # Match mvgam 1.x's default of 500 warmup + 500 sampling per chain
+    iter = 1000,
+    warmup = 500
   )
 
   summary <- summary(ar_mod)

@@ -58,7 +58,7 @@ cd ~/Documents/github_repos/cityforecasts
 
 You need:
 
-- R with the packages listed in `.github/workflows/weekly-forecast.yaml`, installed in your usual R library (the renv library isn't used), and CmdStan (`cmdstanr::install_cmdstan()`).
+- R with the packages listed in `.github/workflows/weekly-forecast.yaml` (including the development version of mvgam from GitHub, 2.0.0.9001 or later), installed in your usual R library (the renv library isn't used), and CmdStan (`cmdstanr::install_cmdstan()`).
 - The [GitHub CLI](https://cli.github.com/), logged in (`gh auth login`), with push access to this repository.
 - The California data folder next to this repository (see [California data](#california-data)).
 
@@ -142,14 +142,23 @@ $$
 y_{l,t} \sim NegBinomial(exp(x_{l,t}), \phi_l)
 $$
 
+with a separate dispersion for each location, given a wide prior as the California regions' counts are close to Poisson:
+
+$$
+log(\phi_l) \sim Normal(4, 2)
+$$
+
 For the forecasts of the percent of ED visits due to flu, we assume a lognormal observation process on the proportion of ED visits due to flu, shifted by a per-location constant $c_l$:
 
 ```math
 \begin{align}
 p_{l,t} = y_{l,t} \times 100 \\
-log(y_{l,t} + c_l) \sim Normal(x_{l,t}, \sigma_{obs,l})
+log(y_{l,t} + c_l) \sim Normal(x_{l,t}, \sigma_{obs,l}) \\
+log(\sigma_{obs,l}) \sim Normal(-1, 1)
 \end{align}
 ```
+
+As with $\phi_l$, each location has its own observation SD $\sigma_{obs,l}$. When a location is fit on its own, there is a single $\phi$ or $\sigma_{obs}$.
 
 The lognormal assumes constant relative (multiplicative) observation noise, so that changes at low proportions (e.g. early-season upticks) are attributed to the latent state rather than treated as noise, as a Beta observation model with constant precision does.
 The lognormal can't take zeros, so it is fit to the observed proportion plus $c_l$, and $c_l$ is subtracted from the forecast draws afterwards (floored at 0, so forecasts can be exactly zero).
@@ -167,10 +176,12 @@ x_{l,t} \sim Normal(\mu_{l,t} + \delta_{l} (x_{l,t-1} - \mu_{l,t-1}),  \sigma_l)
 \mu_{l,t} = \beta_l + f_{global,t}(weekofyear) + f_{l,t}(weekofyear) \\
 \beta_l \sim Normal(\beta_{global}, \sigma_{count}) \\
 \sigma_{count} \sim exp(0.33) \\
-\delta_l \sim Normal(0.5, 0.25) T[0,1] \\
+\delta_l \sim Normal(0.5, 0.25) T[-1,1] \\
 \sigma_l \sim exp(1) \\
 \end{align}
 ```
+
+The latent states are sampled with their level, $\mu_{l,t}$ included (`AR(p = 1, centred = TRUE)`, which needs mvgam 2.0.0.9001 or later), which samples far more efficiently than sampling the deviations from $\mu_{l,t}$.
 
 When a location is fit on its own (e.g. aggregate/state locations), there is no hierarchy: $\mu_{t} = \beta + f(weekofyear)$ and the prior below is placed directly on $\beta$.
 
