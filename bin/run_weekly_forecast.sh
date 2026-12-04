@@ -23,7 +23,7 @@
 #                  (default: https://epiforecasts.io/cityforecasts)
 #   RSCRIPT        Rscript to run the pipeline with (default: Homebrew's
 #                  /opt/homebrew/bin/Rscript if installed, else Rscript on
-#                  the PATH). The pipeline needs mvgam >= 2.0
+#                  the PATH). The pipeline needs mvgam >= 2.0.0.9001 (from GitHub)
 
 set -uo pipefail
 
@@ -33,7 +33,7 @@ cd "$REPO_DIR" || exit 1
 # The renv library is not populated; use the system R library
 export RENV_ACTIVATE_PROJECT=FALSE
 
-# Use Homebrew R (which has mvgam 2.0) rather than whichever Rscript comes
+# Use Homebrew R (which has mvgam >= 2.0.0.9001) rather than whichever Rscript comes
 # first on the PATH, which may be an older R without the right packages
 if [[ -z "${RSCRIPT:-}" ]]; then
   if [[ -x /opt/homebrew/bin/Rscript ]]; then
