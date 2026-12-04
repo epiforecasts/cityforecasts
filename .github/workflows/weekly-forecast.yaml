@@ -75,7 +75,7 @@ jobs:
             any::here
             any::knitr
             any::lubridate
-            any::mvgam
+            nicholasjclark/mvgam@76b6c1a
             any::purrr
             any::RcppTOML
             any::readr

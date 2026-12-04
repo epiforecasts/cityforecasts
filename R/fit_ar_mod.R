@@ -36,10 +36,10 @@ fit_ar_mod <- function(model_data,
         s(week, k = 12, bs = "cc") +
         # Location level deviations
         s(week, k = 12, bs = "cc", by = lv_axis()) - 1 +
-        AR(p = 1)
+        AR(p = 1, centred = TRUE)
   } else {
     # Single location: no hierarchical structure needed
-    trend_formula <- ~ s(week, k = 12, bs = "cc") - 1 + AR(p = 1)
+    trend_formula <- ~ s(week, k = 12, bs = "cc") - 1 + AR(p = 1, centred = TRUE)
   }
 
 
@@ -91,13 +91,33 @@ fit_ar_mod <- function(model_data,
     )
   }
 
+  # Observation formula: just the overall level; everything else is in the
+  # process model. mvgam 1.x estimated a separate observation SD (lognormal)
+  # or dispersion (negative binomial) for each series, whereas
+  # `observation ~ 1` in 2.0 shares one across them, so with several
+  # locations give it a fixed effect per series (on the log scale)
+  obs_formula <- bf(observation ~ 1)
+  obs_priors <- NULL
+  if (length(unique(model_data_fit$series)) > 1) {
+    if (identical(obs_family$family, "lognormal")) {
+      obs_formula <- bf(observation ~ 1, sigma ~ 0 + series)
+      # Prior on log(sigma) for each series: median ~0.37, 95% in
+      # ~(0.05, 2.6), close to the inverse gamma mvgam 1.x used for sigma_obs
+      obs_priors <- prior(normal(-1, 1), class = b, dpar = sigma)
+    } else {
+      obs_formula <- bf(observation ~ 1, shape ~ 0 + series)
+      # Prior on log(phi) for each series: median ~55, 95% in ~(1, 2700).
+      # Wide, as mvgam 1.x's estimates for the California regions were close
+      # to Poisson (phi in the hundreds to thousands)
+      obs_priors <- prior(normal(4, 2), class = b, dpar = shape)
+    }
+  }
+
   # For pct targets, a lognormal observation model: constant relative noise, so
   # the latent trend can track changes at low proportions (beta treats them as
   # noise)
   ar_mod <- mvgam(
-    # Observation formula: just the overall level; everything else is in
-    # the process model
-    formula = observation ~ 1,
+    formula = obs_formula,
 
     # Process model formula that includes regional deviations and the AR(1)
     trend_formula = trend_formula,
@@ -108,13 +128,17 @@ fit_ar_mod <- function(model_data,
     # mass below 0
     prior = c(
       level_priors,
+      obs_priors,
       prior(exponential(1), class = sigma_trend),
       prior(normal(0.5, 0.25), class = ar1_trend)
     ),
     data = model_data_fit,
     newdata = forecast_data_fit,
     backend = "cmdstanr",
-    family = obs_family
+    family = obs_family,
+    # Match mvgam 1.x's default of 500 warmup + 500 sampling per chain
+    iter = 1000,
+    warmup = 500
   )
 
   summary <- summary(ar_mod)
