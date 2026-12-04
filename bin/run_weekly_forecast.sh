@@ -91,6 +91,13 @@ fail() {
 
 echo "$(date): starting run for forecast date $FORECAST_DATE (hub ref $HUB_REF)"
 
+# Stop if mvgam is older than 2.0.0.9001, the first version with
+# AR(centred = TRUE), which the model uses (CRAN's 2.0.0 and 1.x lack it)
+"$RSCRIPT" -e 'if (packageVersion("mvgam") < "2.0.0.9001") stop(
+  "mvgam ", format(packageVersion("mvgam")), " is too old: install >= ",
+  "2.0.0.9001 with remotes::install_github(\"nicholasjclark/mvgam\")")' \
+  || fail "mvgam version check failed using $RSCRIPT"
+
 # Don't overwrite a forecast that has already been generated (e.g. by a
 # manual run earlier in the day) unless FORCE=1: skip if the parquet exists in
 # the working tree (i.e. locally, or on main when run on GitHub Actions) or on
