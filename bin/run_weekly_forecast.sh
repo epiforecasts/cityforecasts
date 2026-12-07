@@ -21,6 +21,9 @@
 #                  (default: none)
 #   PAGES_URL      GitHub Pages URL the report is published under
 #                  (default: https://epiforecasts.io/cityforecasts)
+#   RSCRIPT        Rscript to run the pipeline with (default: Homebrew's
+#                  /opt/homebrew/bin/Rscript if installed, else Rscript on
+#                  the PATH). The pipeline needs mvgam >= 2.0.0.9001 (from GitHub)
 
 set -uo pipefail
 
@@ -30,19 +33,16 @@ cd "$REPO_DIR" || exit 1
 # The renv library is not populated; use the system R library
 export RENV_ACTIVATE_PROJECT=FALSE
 
-# Run R 4.5 with mvgam 1.1.594, which the forecasts are generated with
-# (mvgam 2.0 removed nb(), used for count targets). On macOS use the CRAN R
-# 4.5 install directly, so a newer R earlier on the PATH (e.g. Homebrew) isn't
-# picked up; elsewhere (GitHub Actions) use the Rscript on the PATH, which the
-# workflow sets up as R 4.5. Set RSCRIPT to use a different Rscript
-R45_RSCRIPT="/Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/bin/Rscript"
+# Use Homebrew R (which has mvgam >= 2.0.0.9001) rather than whichever Rscript comes
+# first on the PATH, which may be an older R without the right packages
 if [[ -z "${RSCRIPT:-}" ]]; then
-  if [[ -x "$R45_RSCRIPT" ]]; then
-    RSCRIPT="$R45_RSCRIPT"
+  if [[ -x /opt/homebrew/bin/Rscript ]]; then
+    RSCRIPT=/opt/homebrew/bin/Rscript
   else
-    RSCRIPT="Rscript"
+    RSCRIPT=$(command -v Rscript)
   fi
 fi
+echo "Using $RSCRIPT ($("$RSCRIPT" -e 'cat(R.version.string, "| mvgam", format(packageVersion("mvgam")))' 2>/dev/null))"
 
 # Add days to a YYYY-MM-DD date with either GNU (Linux) or BSD (macOS) date
 date_add() {
@@ -91,11 +91,12 @@ fail() {
 
 echo "$(date): starting run for forecast date $FORECAST_DATE (hub ref $HUB_REF)"
 
-# Log the R and mvgam versions, and stop if mvgam is 2.0 or later
-"$RSCRIPT" -e 'v <- packageVersion("mvgam")
-  cat(R.version.string, "with mvgam", format(v), "\n")
-  if (v >= "2.0.0") stop("mvgam >= 2.0 is not supported (nb() was removed)")' \
-  || fail "R/mvgam version check failed using $RSCRIPT"
+# Stop if mvgam is older than 2.0.0.9001, the first version with
+# AR(centred = TRUE), which the model uses (CRAN's 2.0.0 and 1.x lack it)
+"$RSCRIPT" -e 'if (packageVersion("mvgam") < "2.0.0.9001") stop(
+  "mvgam ", format(packageVersion("mvgam")), " is too old: install >= ",
+  "2.0.0.9001 with remotes::install_github(\"nicholasjclark/mvgam\")")' \
+  || fail "mvgam version check failed using $RSCRIPT"
 
 # Don't overwrite a forecast that has already been generated (e.g. by a
 # manual run earlier in the day) unless FORCE=1: skip if the parquet exists in
