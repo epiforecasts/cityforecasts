@@ -14,6 +14,70 @@ library(purrr)
 
 Forecast date: `r tar_read(forecast_date)`
 
+## Nowcasts of the latest weeks
+
+```{r}
+use_nowcast <- tar_read(use_nowcast)
+nowcast_selection <- tar_read(nowcast_selection)
+nowcast_point <- tar_read(nowcast_point)
+```
+
+The latest weeks of data are often revised up after they are first reported
+(right truncation). For locations whose first reports are consistently
+revised up, a point nowcast of the weeks still being revised is made with
+baselinenowcast. **`r if (use_nowcast) "The model was fit to these nowcasts in place of the reported values." else "The model was not fit to these nowcasts (use_nowcast is FALSE); they are shown for review only."`**
+
+```{r, fig.width=11, fig.height=7}
+walk(tar_read(plot_nowcasts), print)
+```
+
+### Locations nowcast
+
+```{r}
+adjustments <- nowcast_point |>
+  filter(!is.na(nowcast)) |>
+  group_by(target, location) |>
+  summarise(
+    `Latest week` = max(target_end_date),
+    `Reported` = reported[target_end_date == max(target_end_date)],
+    `Nowcast` = nowcast[target_end_date == max(target_end_date)],
+    .groups = "drop"
+  ) |>
+  mutate(`Change (%)` = round(100 * (Nowcast / Reported - 1), 1))
+
+nowcast_selection |>
+  filter(selected) |>
+  select(target, location,
+    `Weeks of history` = n_weeks,
+    `Mean first-report revision (%)` = mean_rel,
+    `First reports below settled (%)` = share_below,
+    `Zeros in last 12 weeks (%)` = zero_share
+  ) |>
+  mutate(across(contains("(%)"), ~ round(100 * .x, 1))) |>
+  left_join(adjustments, by = c("target", "location")) |>
+  mutate(across(c(Reported, Nowcast), ~ signif(.x, 3))) |>
+  knitr::kable()
+```
+
+```{r}
+failed <- nowcast_point |> filter(!is.na(reason))
+```
+
+`r if (nrow(failed) > 0) paste("**Nowcast failed** (reported values used):", paste(failed$location, failed$reason, collapse = "; ")) else ""`
+
+### Locations not nowcast
+
+```{r}
+nowcast_selection |>
+  filter(!selected) |>
+  count(target, reason, name = "Locations") |>
+  knitr::kable()
+```
+
+## Forecasts
+
+`r if (use_nowcast) "Open red points mark weeks the model was fit to a nowcast rather than the reported value." else ""`
+
 ```{r, fig.width=10, fig.height=6}
 plot_draws <- tar_read(plot_forecast_draws)
 

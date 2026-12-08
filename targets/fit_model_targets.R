@@ -14,6 +14,7 @@ fit_model_targets <- list(
     command = get_plot_forecasts(
       dfall = model_draws,
       hub_data = hub_data,
+      hub_data_for_model = hub_data_for_model,
       forecast_date = forecast_date,
       fp_figs = file.path("output", "figures")
     ),

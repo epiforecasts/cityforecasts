@@ -7,6 +7,53 @@ load_data_targets_from_hub <- list(
     # downstream targets only rebuild if the data changed
     cue = tar_cue(mode = "always")
   ),
+  # Nowcasting the latest weeks (#117) ----------------------------------------
+  # Every vintage (as_of) of the hub's target data, up to the forecast date
+  tar_target(
+    name = nowcast_vintages,
+    command = prepare_vintages(
+      read_csv(time_series_url, show_col_types = FALSE),
+      forecast_date = forecast_date
+    ),
+    cue = tar_cue(mode = "always")
+  ),
+  tar_target(
+    name = nowcast_history,
+    command = add_report_history(nowcast_vintages)
+  ),
+  # Which locations to nowcast, and why
+  tar_target(
+    name = nowcast_selection,
+    command = select_nowcast_locations(
+      nowcast_history, nowcast_vintages,
+      rule = nowcast_rule,
+      include = nowcast_include,
+      exclude = nowcast_exclude
+    )
+  ),
+  # Point nowcasts of the latest weeks for the selected locations
+  tar_target(
+    name = nowcast_point,
+    command = run_point_nowcast(
+      nowcast_history, nowcast_selection,
+      max_delay = nowcast_max_delay
+    )
+  ),
+  # The hub data the model is fit to: nowcasts in place of the reported
+  # values if use_nowcast is TRUE, otherwise the reported values (kept in
+  # observation_reported either way)
+  tar_target(
+    name = hub_data_for_model,
+    command = apply_nowcast(hub_data, nowcast_point, use_nowcast)
+  ),
+  tar_target(
+    name = plot_nowcasts,
+    command = compact(map(
+      unique(nowcast_point$target),
+      ~ plot_nowcast(nowcast_point, nowcast_vintages, .x, use_nowcast)
+    )),
+    format = "rds"
+  ),
   # Private California history (not on the hub), read from the local clone.
   # Always reread since the files aren't tracked; downstream targets only
   # rebuild if the data changed
@@ -26,7 +73,7 @@ load_data_targets_from_hub <- list(
   tar_target(
     name = all_data,
     command = bind_rows(
-      hub_data,
+      hub_data_for_model,
       ca_local_data |>
         anti_join(hub_data, by = c("location", "target", "target_end_date"))
     ) |>
