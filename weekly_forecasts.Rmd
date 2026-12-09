@@ -33,6 +33,13 @@ walk(tar_read(plot_nowcasts), print)
 
 ### Locations nowcast
 
+*First report vs settled, mean (%)*: for each week reported at least 6
+times, its first-reported value divided by its value in the latest vintage,
+minus 1, averaged over weeks. -10% means first reports were on average 10%
+below the value the week settled at. *First reports below settled (%)*: the
+share of those weeks whose first report was below the settled value.
+*Change (%)*: the latest week's nowcast relative to its reported value.
+
 ```{r}
 adjustments <- nowcast_point |>
   filter(!is.na(nowcast)) |>
@@ -49,7 +56,7 @@ nowcast_selection |>
   filter(selected) |>
   select(target, location,
     `Weeks of history` = n_weeks,
-    `Mean first-report revision (%)` = mean_rel,
+    `First report vs settled, mean (%)` = mean_rel,
     `First reports below settled (%)` = share_below,
     `Zeros in last 12 weeks (%)` = zero_share
   ) |>
