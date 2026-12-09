@@ -83,7 +83,7 @@ nowcast_selection |>
 
 ## Forecasts
 
-`r if (use_nowcast) "Open red points mark weeks the model was fit to a nowcast rather than the reported value." else ""`
+`r if (use_nowcast) "Black points and lines are the reported data. Red open circles are the nowcasts the model was fit to in place of the reported values for the latest weeks, joined to the reported value by a dashed red line." else ""`
 
 ```{r, fig.width=10, fig.height=6}
 plot_draws <- tar_read(plot_forecast_draws)

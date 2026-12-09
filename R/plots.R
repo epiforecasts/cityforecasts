@@ -87,7 +87,7 @@ get_plot_forecasts <- function(dfall,
   nowcast_df <- if (is.null(hub_data_for_model)) {
     tibble(
       location = character(), target_end_date = as.Date(character()),
-      observation = numeric()
+      nowcast = numeric(), hub_observation = numeric()
     )
   } else {
     hub_data_for_model |>
@@ -96,7 +96,11 @@ get_plot_forecasts <- function(dfall,
         location %in% unique(dfall$location),
         nowcast
       ) |>
-      select(location, target_end_date, observation)
+      select(location, target_end_date, nowcast = observation) |>
+      left_join(
+        obs_df |> select(location, target_end_date, hub_observation),
+        by = c("location", "target_end_date")
+      )
   }
 
   plot_draws <- ggplot(df_recent |> filter(
@@ -124,16 +128,44 @@ get_plot_forecasts <- function(dfall,
       x = target_end_date,
       y = hub_observation
     ), size = 0.5) +
-    # Weeks the model was fit to a nowcast rather than the reported value
+    # Weeks the model was fit to a nowcast rather than the reported value:
+    # the nowcast, joined to the reported value it replaced
+    geom_segment(
+      data = nowcast_df,
+      aes(
+        x = target_end_date, xend = target_end_date,
+        y = hub_observation, yend = nowcast
+      ),
+      colour = "#d6604d", linetype = "dashed"
+    ) +
     geom_point(
       data = nowcast_df,
-      aes(x = target_end_date, y = observation),
-      colour = "#d6604d", shape = 21, fill = "white", size = 1.5
+      aes(x = target_end_date, y = nowcast),
+      colour = "#d6604d", shape = 21, fill = "white", size = 2, stroke = 1
+    ) +
+    # Grey for the fit to the data, blue for the forecast, so neither is
+    # confused with the red nowcasts
+    scale_color_manual(
+      values = c(hindcast = "grey40", forecast = "#2166ac"),
+      guide = "none"
     ) +
     facet_wrap(~location, scales = "free_y") +
     theme_bw() +
-    xlab("") +
-    ylab(target)
+    labs(
+      x = NULL, y = target,
+      subtitle = paste0(
+        "Black: reported data. Lines: posterior draws and median ",
+        "(grey: fit to the data, blue: forecast).",
+        if (nrow(nowcast_df) > 0) {
+          paste0(
+            "\nRed open circles: nowcast the model was fit to in place of ",
+            "the reported value (dashed line: the adjustment)."
+          )
+        } else {
+          ""
+        }
+      )
+    )
   dir_create(file.path(fp_figs, forecast_date, model_run_location))
   ggsave(
     plot = plot_draws,
