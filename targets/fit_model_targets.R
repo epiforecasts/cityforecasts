@@ -21,5 +21,14 @@ fit_model_targets <- list(
     pattern = map(model_draws),
     format = "rds",
     iteration = "list"
+  ),
+  # Zoomed forecasts for the locations the model was fit to nowcasts for
+  tar_target(
+    name = plot_nowcast_forecasts_list,
+    command = compact(map(
+      unique(model_draws$target),
+      ~ plot_nowcast_forecasts(model_draws, hub_data, hub_data_for_model, .x)
+    )),
+    format = "rds"
   )
 )

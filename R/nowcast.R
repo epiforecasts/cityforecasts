@@ -332,3 +332,87 @@ plot_nowcast <- function(nowcast, vintages, tgt, use_nowcast,
     ) +
     theme_bw()
 }
+
+#' Zoomed forecast plot for the nowcast locations
+#'
+#' The forecast plots with draws have y-axes set by the upper tails of the
+#' draws, so the gap between a reported value and its nowcast is hard to
+#' see. This shows only the locations the model was fit to nowcasts for,
+#' the last `weeks_to_show` weeks and the forecast, with the median and
+#' 50% and 90% intervals rather than draws.
+#'
+#' @param model_draws Draws from `fit_ar_mod()` for all model runs, with
+#'   values on the model scale (proportions for pct targets).
+#' @param hub_data The hub's latest-data.csv (reported values).
+#' @param hub_data_for_model Output of `apply_nowcast()`.
+#' @param tgt The target to plot.
+#' @param weeks_to_show Weeks of data before the forecast to show.
+#'
+#' @returns A ggplot, or NULL if the model wasn't fit to any nowcast for
+#'   `tgt`.
+plot_nowcast_forecasts <- function(model_draws, hub_data, hub_data_for_model,
+                                   tgt, weeks_to_show = 8) {
+  nowcast_weeks <- hub_data_for_model |>
+    filter(target == tgt, nowcast) |>
+    select(location, target_end_date, nowcast = observation)
+  if (nrow(nowcast_weeks) == 0) {
+    return(NULL)
+  }
+  locs <- unique(nowcast_weeks$location)
+  scale <- if (str_detect(tgt, "pct")) 100 else 1
+  start <- min(nowcast_weeks$target_end_date) - weeks(weeks_to_show - 3)
+
+  intervals <- model_draws |>
+    filter(target == tgt, location %in% locs, target_end_date >= start) |>
+    group_by(location, target_end_date, period) |>
+    summarise(
+      q05 = quantile(scale * value, 0.05),
+      q25 = quantile(scale * value, 0.25),
+      q50 = median(scale * value),
+      q75 = quantile(scale * value, 0.75),
+      q95 = quantile(scale * value, 0.95),
+      .groups = "drop"
+    )
+  reported <- hub_data |>
+    filter(target == tgt, location %in% locs, target_end_date >= start)
+  adjustments <- nowcast_weeks |>
+    left_join(
+      reported |> select(location, target_end_date, observation),
+      by = c("location", "target_end_date")
+    )
+
+  ggplot(intervals, aes(target_end_date)) +
+    geom_ribbon(aes(ymin = q05, ymax = q95, fill = period), alpha = 0.2) +
+    geom_ribbon(aes(ymin = q25, ymax = q75, fill = period), alpha = 0.3) +
+    geom_line(aes(y = q50, colour = period)) +
+    geom_line(data = reported, aes(y = observation), colour = "black") +
+    geom_point(
+      data = reported, aes(y = observation), colour = "black",
+      size = 1.2
+    ) +
+    geom_segment(
+      data = adjustments,
+      aes(xend = target_end_date, y = observation, yend = nowcast),
+      colour = "#d6604d", linetype = "dashed"
+    ) +
+    geom_point(
+      data = adjustments, aes(y = nowcast),
+      colour = "#d6604d", shape = 21, fill = "white", size = 2.2, stroke = 1
+    ) +
+    scale_colour_manual(
+      values = c(hindcast = "grey40", forecast = "#2166ac"), guide = "none"
+    ) +
+    scale_fill_manual(
+      values = c(hindcast = "grey40", forecast = "#2166ac"), guide = "none"
+    ) +
+    facet_wrap(~location, scales = "free_y") +
+    labs(
+      title = glue("{tgt}: forecasts for the nowcast locations"),
+      subtitle = paste(
+        "Black: reported. Red open circles: nowcasts the model was fit to.",
+        "\nBands: 50% and 90% intervals (grey: fit, blue: forecast)."
+      ),
+      x = NULL, y = tgt
+    ) +
+    theme_bw()
+}

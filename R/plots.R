@@ -154,16 +154,8 @@ get_plot_forecasts <- function(dfall,
     labs(
       x = NULL, y = target,
       subtitle = paste0(
-        "Black: reported data. Lines: posterior draws and median ",
-        "(grey: fit to the data, blue: forecast).",
-        if (nrow(nowcast_df) > 0) {
-          paste0(
-            "\nRed open circles: nowcast the model was fit to in place of ",
-            "the reported value (dashed line: the adjustment)."
-          )
-        } else {
-          ""
-        }
+        "Black: reported. Grey: fit. Blue: forecast.",
+        if (nrow(nowcast_df) > 0) "\nRed circles: nowcasts the model used." else ""
       )
     )
   dir_create(file.path(fp_figs, forecast_date, model_run_location))
