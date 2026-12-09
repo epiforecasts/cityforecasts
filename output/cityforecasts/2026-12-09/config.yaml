@@ -1,0 +1,149 @@
+forecast_date: '2026-12-09'
+reference_date: 20799.0
+hub_ref: main
+team_name: epiforecasts
+model_name: dyngam
+exclude_covid: yes
+forecast_horizons:
+- 0
+- 1
+- 2
+- 3
+real_time: yes
+locations_forecasted:
+- denver
+- mesa
+- colorado-springs
+- weld
+- boulder
+- larimer
+- colorado
+- savannah
+- floyd
+- hall
+- marietta
+- macon
+- henry
+- cherokee
+- athens
+- south-augusta
+- columbus
+- la-grange
+- georgia
+- indianapolis
+- indiana
+- bangor
+- portland
+- maine
+- baltimore
+- frederick
+- montgomery
+- harford
+- maryland
+- worcester
+- pittsfield
+- boston
+- springfield
+- new-bedford
+- lynn
+- massachusetts
+- st-paul
+- duluth
+- minneapolis
+- st-cloud
+- rochester
+- minnesota
+- columbia
+- greenville
+- florence
+- charleston
+- rock-hill
+- horry
+- south-carolina
+- amarillo
+- lubbock
+- houston
+- san-antonio
+- beaumont
+- el-paso
+- austin
+- mcallen
+- fort-worth
+- corpus-christi
+- tyler
+- killeen
+- dallas
+- waco
+- bryan
+- denton
+- lake-jackson
+- san-marcos
+- brownsville
+- galveston
+- laredo
+- texas
+- roanoke
+- virginia
+- nyc
+- new-york
+- nenc
+- senc
+- fay-area
+- rtp-area
+- triad-area
+- wnc
+- clt-area
+- north-carolina
+- portland-or
+- salem
+- deschutes
+- eugene
+- medford
+- oregon
+- bay-area
+- central-california
+- greater-sierra-sacramento
+- los-angeles
+- rural-north
+- southern-california
+- california
+- bear-river
+- central
+- davis
+- salt-lake
+- san-juan
+- southeast
+- southwest
+- summit
+- tooele
+- tri-county
+- utah-county
+- wasatch
+- weber-morgan
+- utah
+for_submission: yes
+use_nowcast: yes
+nowcast_max_delay:
+  Flu ED visits pct: 3
+  Flu hosp admits: 5
+nowcast_rule:
+  min_weeks: 20.0
+  max_mean_rel: -0.03
+  min_share_below: 0.7
+  max_zero_share: 0.1
+  zero_window_weeks: 12.0
+nowcast_include: []
+nowcast_exclude: []
+locations_nowcasted:
+  Flu ED visits pct:
+  - pittsfield
+  - springfield
+  - bangor
+  - wnc
+  - maine
+  - massachusetts
+  - lynn
+  - worcester
+  - rtp-area
+  - portland
+  - boston
