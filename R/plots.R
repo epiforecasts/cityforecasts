@@ -151,13 +151,7 @@ get_plot_forecasts <- function(dfall,
     ) +
     facet_wrap(~location, scales = "free_y") +
     theme_bw() +
-    labs(
-      x = NULL, y = target,
-      subtitle = paste0(
-        "Black: reported. Grey: fit. Blue: forecast.",
-        if (nrow(nowcast_df) > 0) "\nRed circles: nowcasts the model used." else ""
-      )
-    )
+    labs(x = NULL, y = target)
   dir_create(file.path(fp_figs, forecast_date, model_run_location))
   ggsave(
     plot = plot_draws,

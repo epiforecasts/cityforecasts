@@ -419,11 +419,6 @@ plot_nowcast_forecasts <- function(model_draws, hub_data, hub_data_for_model,
     facet_wrap(~location, scales = "free_y") +
     labs(
       title = glue("{tgt}: forecasts for the nowcast locations"),
-      subtitle = paste(
-        "Black: reported. Red open circles: nowcasts the model was fit to.",
-        "\nBands: 50% and 90% intervals (grey: fit, blue: forecast),",
-        "cut off at 1.5 times the largest reported value, nowcast or median."
-      ),
       x = NULL, y = tgt
     ) +
     theme_bw()

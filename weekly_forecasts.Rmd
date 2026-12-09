@@ -83,11 +83,17 @@ nowcast_selection |>
 
 ## Forecasts
 
+In all the forecast plots, black points and lines are the reported data,
+grey is the model fit to past weeks and blue is the forecast.
+`r if (use_nowcast) "Red open circles are the nowcasts the model was fit to in place of the reported values for the latest weeks, joined to the reported value by a dashed red line." else ""`
+
+`r if (use_nowcast) "### Zoomed in on the nowcast locations\n\nThe last 8 weeks and the forecast, with 50% and 90% intervals. The intervals are cut off at 1.5 times the largest reported value, nowcast or median, so the nowcast adjustments are visible." else ""`
+
 ```{r, fig.width=11, fig.height=7}
 if (use_nowcast) walk(tar_read(plot_nowcast_forecasts_list), print)
 ```
 
-`r if (use_nowcast) "Black points and lines are the reported data. Red open circles are the nowcasts the model was fit to in place of the reported values for the latest weeks, joined to the reported value by a dashed red line." else ""`
+`r if (use_nowcast) "### All locations\n\nPosterior draws and median." else ""`
 
 ```{r, fig.width=10, fig.height=6}
 plot_draws <- tar_read(plot_forecast_draws)
