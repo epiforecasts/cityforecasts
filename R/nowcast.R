@@ -380,6 +380,17 @@ plot_nowcast_forecasts <- function(model_draws, hub_data, hub_data_for_model,
       reported |> select(location, target_end_date, observation),
       by = c("location", "target_end_date")
     )
+  # Cut the bands off at 1.5 times the largest reported value, nowcast or
+  # median, so the gap between the reported value and nowcast is visible
+  caps <- bind_rows(
+    reported |> select(location, y = observation),
+    adjustments |> select(location, y = nowcast),
+    intervals |> select(location, y = q50)
+  ) |>
+    summarise(cap = 1.5 * max(y, na.rm = TRUE), .by = location)
+  intervals <- intervals |>
+    left_join(caps, by = "location") |>
+    mutate(across(c(q05, q25, q75, q95), ~ pmin(.x, cap)))
 
   ggplot(intervals, aes(target_end_date)) +
     geom_ribbon(aes(ymin = q05, ymax = q95, fill = period), alpha = 0.2) +
@@ -410,7 +421,8 @@ plot_nowcast_forecasts <- function(model_draws, hub_data, hub_data_for_model,
       title = glue("{tgt}: forecasts for the nowcast locations"),
       subtitle = paste(
         "Black: reported. Red open circles: nowcasts the model was fit to.",
-        "\nBands: 50% and 90% intervals (grey: fit, blue: forecast)."
+        "\nBands: 50% and 90% intervals (grey: fit, blue: forecast),",
+        "cut off at 1.5 times the largest reported value, nowcast or median."
       ),
       x = NULL, y = tgt
     ) +
