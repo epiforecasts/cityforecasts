@@ -49,13 +49,10 @@ create_config_targets <- list( # nolint
   # Nowcasting the latest weeks (#117) ----------------------------------------
   # Whether the model is fit to point nowcasts of the latest weeks in place
   # of the reported values. The nowcasts are always made and shown in the
-  # report; this switch only decides whether the model uses them. Set via
-  # the USE_NOWCAST env var (TRUE/FALSE); always rerun as targets doesn't
-  # track env vars
+  # report; this switch only decides whether the model uses them
   tar_target(
     name = use_nowcast,
-    command = as.logical(Sys.getenv("USE_NOWCAST", unset = "FALSE")),
-    cue = tar_cue(mode = "always")
+    command = TRUE
   ),
   # Weeks still being revised, nowcast for each target
   tar_target(
