@@ -186,7 +186,15 @@ create_config_targets <- list( # nolint
       nowcast_max_delay = as.list(nowcast_max_delay),
       nowcast_rule = nowcast_rule,
       nowcast_include = nowcast_include,
-      nowcast_exclude = nowcast_exclude
+      nowcast_exclude = nowcast_exclude,
+      # Locations with a nowcast, by target (the model is fit to these
+      # nowcasts if use_nowcast is TRUE). Selected locations whose nowcast
+      # failed aren't listed
+      locations_nowcasted = nowcast_point |>
+        filter(!is.na(nowcast)) |>
+        distinct(target, location) |>
+        with(split(location, target)) |>
+        lapply(as.list)
     )
   ),
   tar_target(
