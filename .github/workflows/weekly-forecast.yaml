@@ -65,6 +65,7 @@ jobs:
         with:
           packages: |
             any::arrow
+            any::baselinenowcast
             stan-dev/cmdstanr
             any::dplyr
             any::epidatr

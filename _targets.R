@@ -20,6 +20,7 @@ library(cmdstanr)
 library(mvgam)
 library(stringr)
 library(gratia)
+library(baselinenowcast)
 
 # load functions
 functions <- list.files(here("R"), full.names = TRUE)
@@ -42,7 +43,8 @@ tar_option_set(
     "epidatr",
     "stringr",
     "gratia",
-    "mvgam"
+    "mvgam",
+    "baselinenowcast"
   ),
   workspace_on_error = TRUE,
   storage = "worker",

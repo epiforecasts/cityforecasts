@@ -46,6 +46,40 @@ create_config_targets <- list( # nolint
     name = min_horizon_by_target,
     command = c("Flu ED visits pct" = 0L, "Flu hosp admits" = -1L)
   ),
+  # Nowcasting the latest weeks (#117) ----------------------------------------
+  # Whether the model is fit to point nowcasts of the latest weeks in place
+  # of the reported values. The nowcasts are always made and shown in the
+  # report; this switch only decides whether the model uses them
+  tar_target(
+    name = use_nowcast,
+    command = TRUE
+  ),
+  # Weeks still being revised, nowcast for each target
+  tar_target(
+    name = nowcast_max_delay,
+    command = c("Flu ED visits pct" = 3L, "Flu hosp admits" = 5L)
+  ),
+  # Which locations to nowcast (see select_nowcast_locations()): enough
+  # history, first reports consistently revised up, and few zeros
+  tar_target(
+    name = nowcast_rule,
+    command = list(
+      min_weeks = 20,
+      max_mean_rel = -0.03,
+      min_share_below = 0.7,
+      max_zero_share = 0.1,
+      zero_window_weeks = 12
+    )
+  ),
+  # Locations to always or never nowcast, overriding the rule
+  tar_target(
+    name = nowcast_include,
+    command = character()
+  ),
+  tar_target(
+    name = nowcast_exclude,
+    command = character()
+  ),
   # Local folder holding the private California historical data, cloned
   # alongside this repo. If it isn't there, California is skipped
   tar_target(
@@ -98,6 +132,11 @@ create_config_targets <- list( # nolint
     name = nyc_data_url,
     command = file.path(hub_raw_url, "target-data", "time-series.csv")
   ),
+  # All vintages of the target data, used for nowcasting
+  tar_target(
+    name = time_series_url,
+    command = file.path(hub_raw_url, "target-data", "time-series.csv")
+  ),
   tar_target(
     name = loc_data_w_state_code,
     command = location_data |>
@@ -142,7 +181,12 @@ create_config_targets <- list( # nolint
       forecast_horizons = forecast_horizons,
       real_time = real_time,
       locations_forecasted = locations_forecasted,
-      for_submission = ifelse(real_time, TRUE, FALSE)
+      for_submission = ifelse(real_time, TRUE, FALSE),
+      use_nowcast = use_nowcast,
+      nowcast_max_delay = as.list(nowcast_max_delay),
+      nowcast_rule = nowcast_rule,
+      nowcast_include = nowcast_include,
+      nowcast_exclude = nowcast_exclude
     )
   ),
   tar_target(

@@ -42,10 +42,14 @@ get_plot_data <- function(data,
 #'   (proportions for pct targets, counts otherwise).
 #' @param hub_data The hub's latest-data.csv, with observations on the hub's
 #'   scale (percentages for pct targets, counts otherwise).
+#' @param hub_data_for_model `hub_data` as given to the model, from
+#'   `apply_nowcast()`. Weeks the model was fit to a nowcast (`nowcast` is
+#'   TRUE) are shown as open red points at the nowcast value.
 get_plot_forecasts <- function(dfall,
                                hub_data,
                                forecast_date,
                                fp_figs,
+                               hub_data_for_model = NULL,
                                calibration_days_to_show = 90) {
   sampled_draws <- sample(1:max(dfall$draw), 100)
   target <- unique(dfall$target)
@@ -80,6 +84,25 @@ get_plot_forecasts <- function(dfall,
     distinct(location, target_end_date, hub_observation) |>
     filter(!is.na(hub_observation))
 
+  nowcast_df <- if (is.null(hub_data_for_model)) {
+    tibble(
+      location = character(), target_end_date = as.Date(character()),
+      nowcast = numeric(), hub_observation = numeric()
+    )
+  } else {
+    hub_data_for_model |>
+      filter(
+        .data$target == .env$target,
+        location %in% unique(dfall$location),
+        nowcast
+      ) |>
+      select(location, target_end_date, nowcast = observation) |>
+      left_join(
+        obs_df |> select(location, target_end_date, hub_observation),
+        by = c("location", "target_end_date")
+      )
+  }
+
   plot_draws <- ggplot(df_recent |> filter(
     draw %in% c(sampled_draws)
   )) +
@@ -105,10 +128,30 @@ get_plot_forecasts <- function(dfall,
       x = target_end_date,
       y = hub_observation
     ), size = 0.5) +
+    # Weeks the model was fit to a nowcast rather than the reported value:
+    # the nowcast, joined to the reported value it replaced
+    geom_segment(
+      data = nowcast_df,
+      aes(
+        x = target_end_date, xend = target_end_date,
+        y = hub_observation, yend = nowcast
+      ),
+      colour = "#d6604d", linetype = "dashed"
+    ) +
+    geom_point(
+      data = nowcast_df,
+      aes(x = target_end_date, y = nowcast),
+      colour = "#d6604d", shape = 21, fill = "white", size = 2, stroke = 1
+    ) +
+    # Grey for the fit to the data, blue for the forecast, so neither is
+    # confused with the red nowcasts
+    scale_color_manual(
+      values = c(hindcast = "grey40", forecast = "#2166ac"),
+      guide = "none"
+    ) +
     facet_wrap(~location, scales = "free_y") +
     theme_bw() +
-    xlab("") +
-    ylab(target)
+    labs(x = NULL, y = target)
   dir_create(file.path(fp_figs, forecast_date, model_run_location))
   ggsave(
     plot = plot_draws,
