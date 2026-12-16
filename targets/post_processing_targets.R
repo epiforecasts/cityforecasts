@@ -23,6 +23,7 @@ post_processing_targets <- list(
         ref_date + weeks(seq(min_horizon(target), max(forecast_horizons)))
       }
       df_draws |>
+        filter(!location %in% locations_exclude) |>
         filter(
           target_end_date %in% submission_dates(target[1]),
           .by = target
