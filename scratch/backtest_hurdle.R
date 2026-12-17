@@ -1,11 +1,11 @@
 # Backtest the hurdle lognormal (this branch, #110) against the shifted
 # lognormal (main) for Flu ED visits pct.
 #
-# Both models are the production fit_ar_mod(): main's version is read from
-# git (origin/main) and this branch's from R/fit_ar_mod.R. For each model
-# group and forecast date, the data are cut off at the forecast date, both
-# models are fit, and the 1-4 week ahead forecasts are scored against the
-# data reported later.
+# The models are versions of the production fit_ar_mod(): main's and the
+# shared-seasonal hurdle's are read from git, and this branch's from
+# R/fit_ar_mod.R. For each model group and forecast date, the data are cut
+# off at the forecast date, each model is fit, and the 1-4 week ahead
+# forecasts are scored against the data reported later.
 #
 # Caveats:
 # - The data are the latest vintage, so reporting revisions aren't included,
@@ -68,17 +68,27 @@ load_fit_fn <- function(file) {
   sys.source(file, envir = env)
   env$fit_ar_mod
 }
-main_file <- file.path(tempdir(), "fit_ar_mod_main.R")
-system2("git", c("show", "origin/main:R/fit_ar_mod.R"), stdout = main_file)
+git_version <- function(ref) {
+  f <- tempfile(fileext = ".R")
+  system2("git", c("show", paste0(ref, ":R/fit_ar_mod.R")), stdout = f)
+  f
+}
 models <- list(
-  shifted_lognormal = load_fit_fn(main_file),
-  hurdle_lognormal = load_fit_fn("R/fit_ar_mod.R")
+  # main
+  shifted_lognormal = load_fit_fn(git_version("origin/main")),
+  # Hurdle with a seasonal zero probability shared across locations
+  hurdle_lognormal = load_fit_fn(git_version("d779d25")),
+  # Hurdle with a seasonal zero probability for each location (this branch)
+  hurdle_loc_season = load_fit_fn("R/fit_ar_mod.R")
 )
 
 # ---- Data -------------------------------------------------------------------
 
-model_data <- tar_read(model_data) |>
-  filter(str_detect(target, "pct"))
+# Filter by group rather than target: the rows filling the COVID gap have no
+# target, and mvgam needs them for regularly spaced times
+model_data <- tar_read(model_data)
+pct_groups <- unique(model_data$model_run_location[str_detect(model_data$target, "pct")])
+model_data <- filter(model_data, model_run_location %in% pct_groups)
 stopifnot(all(groups %in% model_data$model_run_location))
 # Each location's highest value up to each forecast date, for the tail check
 running_max <- function(data, date) {
@@ -132,7 +142,27 @@ runs <- expand_grid(
   ))
 todo <- runs |> filter(!file_exists(file))
 message(nrow(todo), " of ", nrow(runs), " fits to run")
-status <- parallel::mclapply(seq_len(nrow(todo)), \(i) {
+# Separate R processes (forking R on macOS crashes), each with the packages
+# and helper functions loaded
+cl <- parallel::makeCluster(n_workers, outfile = "")
+parallel::clusterExport(cl, c(
+  "run_backtest", "models", "model_data", "running_max", "n_weeks_ahead",
+  "todo"
+))
+parallel::clusterEvalQ(cl, {
+  suppressPackageStartupMessages({
+    library(dplyr)
+    library(tidyr)
+    library(purrr)
+    library(lubridate)
+    library(stringr)
+    library(fs)
+    library(mvgam)
+  })
+  walk(setdiff(dir_ls("R", glob = "*.R"), "R/fit_ar_mod.R"), source)
+  NULL
+})
+status <- parallel::parLapplyLB(cl, seq_len(nrow(todo)), \(i) {
   r <- todo[i, ]
   message(Sys.time(), ": ", r$group, " ", r$forecast_date, " ", r$model_name)
   tryCatch(
@@ -140,9 +170,14 @@ status <- parallel::mclapply(seq_len(nrow(todo)), \(i) {
       saveRDS(run_backtest(r$group, r$forecast_date, r$model_name), r$file)
       "ok"
     },
-    error = \(e) paste(r$group, r$forecast_date, r$model_name, conditionMessage(e))
+    error = \(e) {
+      msg <- paste(r$group, r$forecast_date, r$model_name, conditionMessage(e))
+      message("FAILED: ", msg)
+      msg
+    }
   )
-}, mc.cores = n_workers, mc.preschedule = FALSE)
+})
+parallel::stopCluster(cl)
 failed <- unlist(status)[unlist(status) != "ok"]
 if (length(failed) > 0) message("Failed:\n", paste(failed, collapse = "\n"))
 
@@ -243,7 +278,10 @@ print(by_date, n = Inf, width = Inf)
 
 # Median and 90% interval of each backtest forecast against the reported
 # data, for each group
-model_colours <- c(shifted_lognormal = "#1baf7a", hurdle_lognormal = "#7b5cd6")
+model_colours <- c(
+  shifted_lognormal = "#1baf7a", hurdle_lognormal = "#7b5cd6",
+  hurdle_loc_season = "#eb6834"
+)
 plot_group <- function(grp) {
   intervals <- draws |>
     filter(group == grp) |>

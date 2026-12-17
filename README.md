@@ -156,7 +156,7 @@ p_{l,t} = y_{l,t} \times 100 \\
 y_{l,t} = 0 \text{ with probability } h_{l,t} \\
 log(y_{l,t}) \mid y_{l,t} > 0 \sim Normal(x_{l,t}, \sigma_{obs,l}) \\
 log(\sigma_{obs,l}) \sim Normal(-1, 1) \\
-logit(h_{l,t}) = \gamma_l + g(weekofyear) \\
+logit(h_{l,t}) = \gamma_l + g_{global}(weekofyear) + g_l(weekofyear) \\
 \gamma_l \sim Normal(-4, 1.5)
 \end{align}
 ```
@@ -167,7 +167,8 @@ The lognormal assumes constant relative (multiplicative) observation noise, so t
 
 The lognormal can't take zeros, which small locations report often: a zero usually means no flu visits among few ED visits. The hurdle models the zeros separately, so they don't affect the lognormal part.
 Each location has its own baseline zero probability $\gamma_l$. Its prior is centred on about 2%, with 95% between about 0.1% and 25%, so locations that never report zero get a zero probability close to 0.
-The zero probability varies over the year through a cyclic smooth of week of year, $g$ (`s(week, k = 6, bs = "cc")`), shared across the locations fit together. Zeros are mostly reported outside the flu season, so with a single zero probability for the whole year, mid-season forecasts had up to ~60% of draws exactly zero.
+The zero probability varies over the year through cyclic smooths of week of year: $g_{global}$, shared across the locations fit together, and a deviation from it for each location, $g_l$ (`s(week, k = 6, bs = "cc") + s(week, k = 6, bs = "cc", by = series)`), as small locations report many more zeros outside the flu season than large ones. When a location is fit on its own, there is only $g_{global}$.
+Zeros are mostly reported outside the flu season, so with a single zero probability for the whole year, mid-season forecasts had up to ~60% of draws exactly zero.
 
 Previously, zeros were handled by fitting the lognormal to $y_{l,t} + c_l$, with $c_l$ half the location's smallest non-zero proportion, and subtracting $c_l$ from the forecast draws. That still inflated the observation SD in locations with zeros, which gave implausibly wide upper tails ([#110](https://github.com/epiforecasts/cityforecasts/issues/110)). On the 2026-12-16 data, the hurdle reduced the number of locations whose 97.5% quantile four weeks ahead was more than three times their highest ever value from 12 to 2.
 
