@@ -93,15 +93,21 @@ fit_ar_mod <- function(model_data,
   obs_priors <- NULL
   is_hurdle <- identical(obs_family$family, "hurdle_lognormal")
   if (is_hurdle) {
-    # Zero probability: one per location. Prior on logit(hu) centred on
+    # Zero probability: a baseline per location, varying over the season
+    # (zeros are mostly outside the flu season), with the seasonal shape
+    # shared across the locations in a model. Prior on logit(hu) centred on
     # ~2%, 95% in ~(0.1%, 30%), so locations that never report zero get
     # a hu close to 0
-    obs_formula <- bf(observation ~ 1, hu ~ 1)
+    obs_formula <- bf(observation ~ 1, hu ~ s(week, k = 6, bs = "cc"))
     obs_priors <- prior(normal(-4, 1.5), class = Intercept, dpar = hu)
   }
   if (length(unique(model_data_fit$series)) > 1) {
     if (is_hurdle) {
-      obs_formula <- bf(observation ~ 1, sigma ~ 0 + series, hu ~ 0 + series)
+      obs_formula <- bf(
+        observation ~ 1,
+        sigma ~ 0 + series,
+        hu ~ 0 + series + s(week, k = 6, bs = "cc")
+      )
       # Prior on log(sigma) for each series as for the lognormal below
       obs_priors <- c(
         prior(normal(-1, 1), class = b, dpar = sigma),
