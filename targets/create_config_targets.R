@@ -174,11 +174,12 @@ create_config_targets <- list( # nolint
     name = locations_exclude,
     command = character()
   ),
-  # The locations in the submission: not those excluded above, nor those
-  # dropped because their data wasn't updated in time
+  # Every location in the hub's locations.csv. This is what the submission is
+  # checked against in post-processing (see locations_missing), so it must not
+  # depend on the forecasts
   tar_target(
     name = locations_forecasted,
-    command = sort(unique(df_for_submission$location))
+    command = location_data$location
   ),
   tar_target(
     name = config,
@@ -192,7 +193,11 @@ create_config_targets <- list( # nolint
       forecast_horizons = forecast_horizons,
       real_time = real_time,
       locations_forecasted = locations_forecasted,
-      locations_excluded = locations_exclude,
+      # What happened to each of those locations: in the submission file,
+      # dropped on purpose, or missing from the submission for another reason
+      locations_submitted = as.list(locations_submitted),
+      locations_excluded = as.list(locations_exclude),
+      locations_missing = as.list(locations_missing),
       for_submission = ifelse(real_time, TRUE, FALSE),
       use_nowcast = use_nowcast,
       nowcast_max_delay = as.list(nowcast_max_delay),

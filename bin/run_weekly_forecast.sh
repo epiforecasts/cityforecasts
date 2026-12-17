@@ -145,6 +145,13 @@ done
 errored=$("$RSCRIPT" -e 'cat(targets::tar_errored(), sep = " ")')
 [[ -f "$output_file" ]] || fail "no forecast file at $output_file"
 
+# Locations in the hub's locations.csv that aren't in the submission and
+# weren't excluded on purpose (locations_exclude)
+missing=$("$RSCRIPT" -e 'cat(targets::tar_read(locations_missing), sep = ", ")') \
+  || fail "could not check the submission against the hub's locations"
+excluded=$("$RSCRIPT" -e 'cat(targets::tar_read(locations_exclude), sep = ", ")') \
+  || fail "could not read the excluded locations"
+
 # Render plots of the forecasts for review as a single self-contained HTML
 # file (standard resolution figures keep it to ~5 MB)
 report="${output_dir}/report.html"
@@ -230,6 +237,11 @@ if [[ "$PUSH" == "1" ]]; then
     else
       errored_line="- Errored targets: none"
     fi
+    missing_line="- Hub locations missing from the submission: none"
+    if [[ -n "$missing" ]]; then
+      missing_line="- **Hub locations missing from the submission:** ${missing}"
+    fi
+    excluded_line="- Locations excluded on purpose: ${excluded:-none}"
     pr_body="Forecasts for **${FORECAST_DATE}** (reference date ${reference_date}).
 
 **[Review report](${report_url})** (all past reports: ${pages_url}/)
@@ -237,6 +249,8 @@ if [[ "$PUSH" == "1" ]]; then
 - Hub ref: \`${HUB_REF}\`
 ${run_line}
 ${errored_line}
+${missing_line}
+${excluded_line}
 
 Merging this PR archives the forecast on main and opens a PR submitting it to the flu-metrocast hub."
     existing_pr=$(gh pr list --head "$branch" --base main --state open \
@@ -274,5 +288,10 @@ if [[ -n "$errored" ]]; then
   echo "$(date): finished with errored targets: $errored"
   summarise "**Errored targets:** $errored"
   [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::warning::Errored targets: $errored"
+fi
+if [[ -n "$missing" ]]; then
+  echo "$(date): hub locations missing from the submission: $missing"
+  summarise "**Hub locations missing from the submission:** $missing"
+  [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::warning::Hub locations missing from the submission: $missing"
 fi
 echo "$(date): finished"

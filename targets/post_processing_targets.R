@@ -49,5 +49,30 @@ post_processing_targets <- list(
       filepath_forecasts
     ),
     format = "file"
+  ),
+  # The locations in the saved submission file
+  tar_target(
+    name = locations_submitted,
+    command = sort(unique(arrow::read_parquet(save_submission)$location))
+  ),
+  # Locations in the hub's locations.csv that are neither in the submission
+  # nor excluded on purpose, e.g. because their data wasn't updated in time or
+  # their model failed. Warn rather than error, so that a late state doesn't
+  # block the submission
+  tar_target(
+    name = locations_missing,
+    command = {
+      missing <- setdiff(
+        locations_forecasted, c(locations_submitted, locations_exclude)
+      )
+      if (length(missing) > 0) {
+        warning(
+          length(missing), " hub location(s) missing from the submission: ",
+          paste(missing, collapse = ", "),
+          call. = FALSE
+        )
+      }
+      missing
+    }
   )
 )
