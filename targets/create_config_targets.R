@@ -165,6 +165,18 @@ create_config_targets <- list( # nolint
     command = loc_data_w_state_code |>
       filter(location_type == "fips")
   ),
+  # Locations to drop from this week's submission, e.g. for implausible
+  # forecasts (#123). To drop locations after a run, set this in the
+  # scheduled worktree and rerun with FORCE=1 bin/run_weekly_forecast.sh:
+  # only the submission and config are rebuilt, and the next scheduled run
+  # resets the worktree to main, so the exclusion applies to that week only
+  tar_target(
+    name = locations_exclude,
+    command = character()
+  ),
+  # Every location in the hub's locations.csv. This is what the submission is
+  # checked against in post-processing (see locations_missing), so it must not
+  # depend on the forecasts
   tar_target(
     name = locations_forecasted,
     command = location_data$location
@@ -181,6 +193,11 @@ create_config_targets <- list( # nolint
       forecast_horizons = forecast_horizons,
       real_time = real_time,
       locations_forecasted = locations_forecasted,
+      # What happened to each of those locations: in the submission file,
+      # dropped on purpose, or missing from the submission for another reason
+      locations_submitted = as.list(locations_submitted),
+      locations_excluded = as.list(locations_exclude),
+      locations_missing = as.list(locations_missing),
       for_submission = ifelse(real_time, TRUE, FALSE),
       use_nowcast = use_nowcast,
       nowcast_max_delay = as.list(nowcast_max_delay),
