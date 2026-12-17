@@ -43,23 +43,16 @@ fit_ar_mod <- function(model_data,
   }
 
 
-  # Per-location shift added to the observations before fitting and
-  # subtracted from the predictions after (pct targets only)
-  shift <- NULL
   if (str_detect(target, "pct")) {
-    # Lognormal can't take zeros, so fit it to observation + c, with c a
-    # per-location shift (see zero_shift()). The saved model is therefore
-    # fit to the shifted data
-    shift <- zero_shift(model_data_fit)
-    model_data_fit <- model_data_fit |>
-      left_join(shift, by = "location") |>
-      mutate(observation = observation + shift) |>
-      select(-shift)
+    # Hurdle lognormal (#110): a zero with probability hu, otherwise a
+    # lognormal draw. The zeros are modelled separately, so they don't pull
+    # the lognormal's SD up (which gave the very wide upper tails when
+    # zeros were shifted onto the log scale)
 
     # Centre the level prior on the typical log proportion (mean
     # log(observation) across pct locations is ~ -5.5)
     level_prior <- "normal(-5.5, 1)"
-    obs_family <- lognormal()
+    obs_family <- hurdle_lognormal()
   } else {
     # Target is not a proportion but a count (e.g. hospital admissions) --
     # use a negative binomial observation model, as counts are overdispersed
@@ -98,8 +91,29 @@ fit_ar_mod <- function(model_data,
   # locations give it a fixed effect per series (on the log scale)
   obs_formula <- bf(observation ~ 1)
   obs_priors <- NULL
+  is_hurdle <- identical(obs_family$family, "hurdle_lognormal")
+  if (is_hurdle) {
+    # Zero probability: a baseline per location, varying over the season
+    # (zeros are mostly outside the flu season), with the seasonal shape
+    # shared across the locations in a model. Prior on logit(hu) centred on
+    # ~2%, 95% in ~(0.1%, 25%), so locations that never report zero get
+    # a hu close to 0
+    obs_formula <- bf(observation ~ 1, hu ~ s(week, k = 6, bs = "cc"))
+    obs_priors <- prior(normal(-4, 1.5), class = Intercept, dpar = hu)
+  }
   if (length(unique(model_data_fit$series)) > 1) {
-    if (identical(obs_family$family, "lognormal")) {
+    if (is_hurdle) {
+      obs_formula <- bf(
+        observation ~ 1,
+        sigma ~ 0 + series,
+        hu ~ 0 + series + s(week, k = 6, bs = "cc")
+      )
+      # Prior on log(sigma) for each series as for the lognormal below
+      obs_priors <- c(
+        prior(normal(-1, 1), class = b, dpar = sigma),
+        prior(normal(-4, 1.5), class = b, dpar = hu)
+      )
+    } else if (identical(obs_family$family, "lognormal")) {
       obs_formula <- bf(observation ~ 1, sigma ~ 0 + series)
       # Prior on log(sigma) for each series: median ~0.37, 95% in
       # ~(0.05, 2.6), close to the inverse gamma mvgam 1.x used for sigma_obs
@@ -166,42 +180,6 @@ fit_ar_mod <- function(model_data,
       target = target
     )
 
-  # Undo the shift: y = (y + c) - c, floored at 0 so draws can be exactly 0.
-  # `observation` comes from the unshifted model_data, so only `value` changes
-  if (!is.null(shift)) {
-    dfall <- dfall |>
-      left_join(shift, by = "location") |>
-      mutate(value = pmax(value - shift, 0)) |>
-      select(-shift)
-  }
-
 
   return(dfall)
-}
-
-#' Per-location shift for fitting a lognormal to data with zeros
-#'
-#' The lognormal can't take zeros, so it is fit to observation + c and c is
-#' subtracted from the predictions. In small locations a zero usually means no
-#' flu visits among few ED visits, so the smallest non-zero value (one visit)
-#' is far above zero. Replacing zeros with a fixed tiny value (previously
-#' 0.00005) sits several units below the rest of the data on the log scale,
-#' which inflates the observation SD and gives implausibly wide upper tails
-#' (#110). c is half the location's smallest non-zero observation, or 0.00005
-#' (half the 0.0001 reporting resolution) if it has no non-zero observations.
-#'
-#' @param data Data frame with `location` and `observation` columns
-#' @return Data frame with one row per location and columns `location` and
-#'   `shift`
-zero_shift <- function(data) {
-  data |>
-    group_by(location) |>
-    summarise(
-      shift = if (any(observation > 0, na.rm = TRUE)) {
-        min(observation[observation > 0], na.rm = TRUE) / 2
-      } else {
-        0.00005
-      },
-      .groups = "drop"
-    )
 }
