@@ -41,6 +41,10 @@ suppressPackageStartupMessages({
 zero_groups <- c("UT", "CO", "ME", "OR", "MN", "MA")
 control_groups <- c("NC", "NY", "UT_state", "MN_state")
 groups <- c(zero_groups, control_groups)
+# A subset of groups can be run with BACKTEST_GROUPS=MN,OR
+if (nzchar(Sys.getenv("BACKTEST_GROUPS"))) {
+  groups <- strsplit(Sys.getenv("BACKTEST_GROUPS"), ",")[[1]]
+}
 
 # Last observed week for each backtest (Saturdays): last season's onset,
 # peak, decline and spring, the summer (most zeros), and this season's onset
@@ -78,8 +82,11 @@ models <- list(
   shifted_lognormal = load_fit_fn(git_version("origin/main")),
   # Hurdle with a seasonal zero probability shared across locations
   hurdle_lognormal = load_fit_fn(git_version("d779d25")),
-  # Hurdle with a seasonal zero probability for each location (this branch)
-  hurdle_loc_season = load_fit_fn("R/fit_ar_mod.R")
+  # Hurdle with a seasonal zero probability for each location
+  hurdle_loc_season = load_fit_fn(git_version("68ee76a")),
+  # Hurdle with a shared seasonal zero probability and a slow trend over
+  # time for each location (this branch)
+  hurdle_time_trend = load_fit_fn("R/fit_ar_mod.R")
 )
 
 # ---- Data -------------------------------------------------------------------
@@ -280,7 +287,8 @@ print(by_date, n = Inf, width = Inf)
 # data, for each group
 model_colours <- c(
   shifted_lognormal = "#1baf7a", hurdle_lognormal = "#7b5cd6",
-  hurdle_loc_season = "#eb6834"
+  hurdle_loc_season = "#eb6834",
+  hurdle_time_trend = "#2b7bba"
 )
 plot_group <- function(grp) {
   intervals <- draws |>

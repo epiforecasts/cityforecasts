@@ -93,14 +93,16 @@ fit_ar_mod <- function(model_data,
   obs_priors <- NULL
   is_hurdle <- identical(obs_family$family, "hurdle_lognormal")
   if (is_hurdle) {
-    # Zero probability: a baseline per location, varying over the season
-    # (zeros are mostly outside the flu season). With several locations, the
-    # seasonal shape is a shared smooth plus a smooth deviation for each
-    # location, as for the seasonality in the trend, since small locations
-    # report many more zeros off-season. Prior on logit(hu) centred on
-    # ~2%, 95% in ~(0.1%, 25%), so locations that never report zero get
-    # a hu close to 0
-    obs_formula <- bf(observation ~ 1, hu ~ s(week, k = 6, bs = "cc"))
+    # Zero probability: a baseline per location, a seasonal shape shared
+    # across locations (zeros are mostly outside the flu season), and a
+    # slow trend over time for each location, since in some locations zeros
+    # have become much rarer as reporting has grown (e.g. MN: 33% of weeks
+    # in 2022, 4% in 2026). Prior on logit(hu) centred on ~2%, 95% in
+    # ~(0.1%, 25%), so locations that never report zero get a hu close to 0
+    obs_formula <- bf(
+      observation ~ 1,
+      hu ~ s(week, k = 6, bs = "cc") + s(time, k = 4)
+    )
     obs_priors <- prior(normal(-4, 1.5), class = Intercept, dpar = hu)
   }
   if (length(unique(model_data_fit$series)) > 1) {
@@ -109,7 +111,7 @@ fit_ar_mod <- function(model_data,
         observation ~ 1,
         sigma ~ 0 + series,
         hu ~ 0 + series + s(week, k = 6, bs = "cc") +
-          s(week, k = 6, bs = "cc", by = series)
+          s(time, k = 4, by = series)
       )
       # Prior on log(sigma) for each series as for the lognormal below
       obs_priors <- c(
