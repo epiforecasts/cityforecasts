@@ -396,3 +396,6 @@ docs/site/
 # applications that require a static environment.
 #Manifest.toml
 docs
+
+# Backtest outputs
+scratch/backtest*_output/
