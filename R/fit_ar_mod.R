@@ -96,7 +96,7 @@ fit_ar_mod <- function(model_data,
     # Zero probability: a baseline per location, varying over the season
     # (zeros are mostly outside the flu season), with the seasonal shape
     # shared across the locations in a model. Prior on logit(hu) centred on
-    # ~2%, 95% in ~(0.1%, 30%), so locations that never report zero get
+    # ~2%, 95% in ~(0.1%, 25%), so locations that never report zero get
     # a hu close to 0
     obs_formula <- bf(observation ~ 1, hu ~ s(week, k = 6, bs = "cc"))
     obs_priors <- prior(normal(-4, 1.5), class = Intercept, dpar = hu)
