@@ -52,6 +52,10 @@ forecast_dates <- ymd(c(
   "2025-11-01", "2025-12-20", "2026-01-17", "2026-03-07",
   "2026-05-02", "2026-07-25", "2026-10-03", "2026-11-14"
 ))
+# A subset of dates can be run with BACKTEST_DATES=2025-11-01,2025-12-20
+if (nzchar(Sys.getenv("BACKTEST_DATES"))) {
+  forecast_dates <- ymd(strsplit(Sys.getenv("BACKTEST_DATES"), ",")[[1]])
+}
 n_weeks_ahead <- 4
 
 # Fits run in parallel, each with 4 chains
@@ -77,6 +81,31 @@ git_version <- function(ref) {
   system2("git", c("show", paste0(ref, ":R/fit_ar_mod.R")), stdout = f)
   f
 }
+# Zero-inflated beta (zeros with probability zi, otherwise a beta draw):
+# this branch's fit_ar_mod() with the hurdle lognormal swapped for
+# zero_inflated_beta(), a precision phi per location in place of sigma, and
+# the same zero-probability formula. The level is on the logit scale, which
+# is close to the log scale at these proportions, so the level prior is kept
+zibeta_version <- function(file) {
+  code <- readLines(file)
+  swap <- function(code, from, to) {
+    stopifnot(any(grepl(from, code, fixed = TRUE)))
+    gsub(from, to, code, fixed = TRUE)
+  }
+  code <- code |>
+    swap("obs_family <- hurdle_lognormal()", "obs_family <- zero_inflated_beta()") |>
+    swap('"hurdle_lognormal")', '"zero_inflated_beta")') |>
+    swap("sigma ~ 0 + series,", "phi ~ 0 + series,") |>
+    # Prior on log(phi) for each series: median ~1100, 95% in ~(20, 60000).
+    # At a proportion of 1%, phi ~1100 gives weekly noise of ~30%, similar to
+    # the lognormal's sigma
+    swap("prior(normal(-1, 1), class = b, dpar = sigma),", "prior(normal(7, 2), class = b, dpar = phi),") |>
+    swap("hu ~ ", "zi ~ ") |>
+    swap("dpar = hu)", "dpar = zi)")
+  f <- tempfile(fileext = ".R")
+  writeLines(code, f)
+  f
+}
 models <- list(
   # main
   shifted_lognormal = load_fit_fn(git_version("origin/main")),
@@ -86,7 +115,9 @@ models <- list(
   hurdle_loc_season = load_fit_fn(git_version("68ee76a")),
   # Hurdle with a shared seasonal zero probability and a slow trend over
   # time for each location (this branch)
-  hurdle_time_trend = load_fit_fn("R/fit_ar_mod.R")
+  hurdle_time_trend = load_fit_fn("R/fit_ar_mod.R"),
+  # Zero-inflated beta with the same zero probability
+  zi_beta = load_fit_fn(zibeta_version("R/fit_ar_mod.R"))
 )
 
 # ---- Data -------------------------------------------------------------------
@@ -216,6 +247,38 @@ scores <- draws |>
   score(metrics = list(crps = crps_sample)) |>
   as_tibble()
 
+# WIS from the hub's quantiles on the natural scale, split into dispersion
+# (the spread of the forecast) and over- and under-prediction (the penalties
+# for observations outside the intervals), with the 90% interval width
+hub_quantiles <- c(0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)
+wis_scores <- draws |>
+  mutate(forecast_date = as.character(forecast_date), model = as.character(model)) |>
+  select(-hist_max, -group_type) |>
+  as_forecast_sample(
+    forecast_unit = c(
+      "group", "location", "forecast_date", "model", "target_end_date", "horizon"
+    ),
+    sample_id = "draw"
+  ) |>
+  as_forecast_quantile(probs = hub_quantiles) |>
+  score(metrics = list(
+    wis = wis, dispersion = dispersion_quantile,
+    overprediction = overprediction_quantile,
+    underprediction = underprediction_quantile
+  )) |>
+  as_tibble()
+width_90 <- draws |>
+  summarise(
+    width_90 = quantile(predicted, 0.95) - quantile(predicted, 0.05),
+    .by = c(group, location, forecast_date, model, target_end_date)
+  ) |>
+  mutate(forecast_date = as.character(forecast_date), model = as.character(model))
+wis_scores <- left_join(
+  wis_scores, width_90,
+  by = c("group", "location", "forecast_date", "model", "target_end_date")
+)
+write_csv(wis_scores, file.path(out_dir, "wis_per_forecast.csv"))
+
 # Per forecast: interval coverage, the zero probability (Brier score against
 # whether a zero was reported), and the upper tail relative to the
 # location's highest value up to the forecast date
@@ -288,7 +351,7 @@ print(by_date, n = Inf, width = Inf)
 model_colours <- c(
   shifted_lognormal = "#1baf7a", hurdle_lognormal = "#7b5cd6",
   hurdle_loc_season = "#eb6834",
-  hurdle_time_trend = "#2b7bba"
+  hurdle_time_trend = "#2b7bba", zi_beta = "#d6336c"
 )
 plot_group <- function(grp) {
   intervals <- draws |>
