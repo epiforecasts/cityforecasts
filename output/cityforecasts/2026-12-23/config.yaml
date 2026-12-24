@@ -1,0 +1,265 @@
+forecast_date: '2026-12-23'
+reference_date: 20813.0
+hub_ref: fb7217b92a7d2f9ed8d7f358669a38f467f6ce5a
+team_name: epiforecasts
+model_name: dyngam
+exclude_covid: yes
+forecast_horizons:
+- 0
+- 1
+- 2
+- 3
+real_time: yes
+locations_forecasted:
+- denver
+- mesa
+- colorado-springs
+- weld
+- boulder
+- larimer
+- colorado
+- savannah
+- floyd
+- hall
+- marietta
+- macon
+- henry
+- cherokee
+- athens
+- south-augusta
+- columbus
+- la-grange
+- georgia
+- indianapolis
+- indiana
+- bangor
+- portland
+- maine
+- baltimore
+- frederick
+- montgomery
+- harford
+- maryland
+- worcester
+- pittsfield
+- boston
+- springfield
+- new-bedford
+- lynn
+- massachusetts
+- st-paul
+- duluth
+- minneapolis
+- st-cloud
+- rochester
+- minnesota
+- columbia
+- greenville
+- florence
+- charleston
+- rock-hill
+- horry
+- south-carolina
+- amarillo
+- lubbock
+- houston
+- san-antonio
+- beaumont
+- el-paso
+- austin
+- mcallen
+- fort-worth
+- corpus-christi
+- tyler
+- killeen
+- dallas
+- waco
+- bryan
+- denton
+- lake-jackson
+- san-marcos
+- brownsville
+- galveston
+- laredo
+- texas
+- roanoke
+- virginia
+- nyc
+- new-york
+- nenc
+- senc
+- fay-area
+- rtp-area
+- triad-area
+- wnc
+- clt-area
+- north-carolina
+- portland-or
+- salem
+- deschutes
+- eugene
+- medford
+- oregon
+- bay-area
+- central-california
+- greater-sierra-sacramento
+- los-angeles
+- rural-north
+- southern-california
+- california
+- bear-river
+- central
+- davis
+- salt-lake
+- san-juan
+- southeast
+- southwest
+- summit
+- tooele
+- tri-county
+- utah-county
+- wasatch
+- weber-morgan
+- utah
+locations_submitted:
+- athens
+- austin
+- baltimore
+- bangor
+- bay-area
+- bear-river
+- beaumont
+- boston
+- boulder
+- brownsville
+- bryan
+- california
+- central
+- central-california
+- cherokee
+- clt-area
+- colorado
+- colorado-springs
+- columbus
+- corpus-christi
+- dallas
+- davis
+- denton
+- denver
+- deschutes
+- duluth
+- el-paso
+- eugene
+- fay-area
+- floyd
+- fort-worth
+- frederick
+- galveston
+- georgia
+- greater-sierra-sacramento
+- hall
+- harford
+- henry
+- houston
+- indiana
+- indianapolis
+- killeen
+- la-grange
+- lake-jackson
+- laredo
+- larimer
+- los-angeles
+- lubbock
+- lynn
+- macon
+- maine
+- marietta
+- maryland
+- massachusetts
+- mcallen
+- mesa
+- minneapolis
+- minnesota
+- montgomery
+- nenc
+- new-bedford
+- new-york
+- north-carolina
+- nyc
+- oregon
+- pittsfield
+- portland-or
+- roanoke
+- rochester
+- rtp-area
+- rural-north
+- salem
+- salt-lake
+- san-antonio
+- san-juan
+- san-marcos
+- savannah
+- senc
+- south-augusta
+- southeast
+- southern-california
+- southwest
+- springfield
+- st-cloud
+- st-paul
+- summit
+- texas
+- tooele
+- tri-county
+- triad-area
+- tyler
+- utah
+- utah-county
+- virginia
+- waco
+- wasatch
+- weber-morgan
+- weld
+- wnc
+- worcester
+locations_excluded:
+- portland
+- amarillo
+- medford
+locations_missing:
+- columbia
+- greenville
+- florence
+- charleston
+- rock-hill
+- horry
+- south-carolina
+for_submission: yes
+use_nowcast: yes
+nowcast_max_delay:
+  Flu ED visits pct: 3
+  Flu hosp admits: 5
+nowcast_rule:
+  min_weeks: 20.0
+  max_mean_rel: -0.03
+  min_share_below: 0.7
+  max_zero_share: 0.1
+  zero_window_weeks: 12.0
+nowcast_include: []
+nowcast_exclude: []
+locations_nowcasted:
+  Flu ED visits pct:
+  - pittsfield
+  - springfield
+  - bangor
+  - wnc
+  - maine
+  - massachusetts
+  - worcester
+  - lynn
+  - rtp-area
+  - eugene
+  - nenc
+  - portland
+  - boston
+  - triad-area
